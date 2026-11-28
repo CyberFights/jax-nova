@@ -12,6 +12,7 @@
 <body>
 
 <!-- ───────────────────────────── atmospheric layers ───────────────────────────── -->
+<canvas class="fx-layer fx-stage3d" id="fxStage3d" aria-hidden="true"></canvas>
 <div class="fx-layer fx-grid" aria-hidden="true"></div>
 <div class="fx-layer fx-vignette" aria-hidden="true"></div>
 <div class="fx-layer fx-scanlines" aria-hidden="true"></div>
@@ -118,6 +119,7 @@
   <!-- core -->
   <main class="core">
     <div class="reactor-wrap" id="reactorWrap" role="button" tabindex="0" aria-label="Reactor — click to wake Jax">
+      <div class="reactor-pedestal" aria-hidden="true"></div>
       <canvas id="reactor"></canvas>
       <div class="reactor-ticks" aria-hidden="true"></div>
       <div class="reactor-label">
@@ -317,6 +319,7 @@
 
 <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
+<script type="module" src="/js/stage3d.js"></script>
 <script type="module" src="/js/app.js"></script>
 </body>
 </html>
