@@ -1,0 +1,131 @@
+name: Build iOS App (Jax Nova)
+
+# Builds the Jax Nova iOS app (v1.0.0, Capacitor bundle of public/)
+# on a macOS runner. Setup: copy the ios-app/ folder from this delivery
+# into the repo root, then add this file as
+# .github/workflows/build-ios-jaxnova.yml in the repo.
+#   - Run manually from the Actions tab: builds both files AND publishes
+#     them to a GitHub Release under the tag you type (default ios-v1.0.0).
+#     Server URL defaults to https://jax-nova-production.up.railway.app/
+#     (verified live 2026-11-28, locked:true) so the app loads the live
+#     server; fill it in only to point at a different deployment.
+#   - Or push a tag like `ios-v1.0.0` — same thing, the release is
+#     published automatically (prerelease). The repo's ci.yml does not
+#     trigger on tags, so this will not fire the Docker CI job.
+#
+# These builds are UNSIGNED — no Apple Developer account needed to build
+# them, but they cannot go to TestFlight or the App Store. Install the IPA
+# on a real iPhone via AltStore/Sideloadly with a free Apple ID (it
+# re-signs with your Apple ID; free IDs last 7 days, refresh in AltStore).
+#
+# Honest limit: "Hey Jax" wake word does not work in iOS WKWebView —
+# Apple does not expose SpeechRecognition there. Typed commands and
+# spoken replies work; see ios-app/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish under (e.g. ios-v1.0.0)'
+        required: true
+        default: 'ios-v1.0.0'
+      server_url:
+        description: 'Deployed Jax Nova server URL (Railway https URL)'
+        required: false
+        default: 'https://jax-nova-production.up.railway.app/'
+  push:
+    tags:
+      - 'ios-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: ios-app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ios-app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync Capacitor iOS project
+        env:
+          JAX_SERVER_URL: ${{ inputs.server_url }}
+        run: npx cap sync ios
+
+      - name: Verify bundled web assets
+        run: |
+          test -f ios/App/App/public/index.html
+          test -f ios/App/App/public/js/app.js
+          grep -q "Jax Nova" ios/App/App/public/index.html
+
+      - name: Build simulator app (unsigned)
+        run: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            -derivedDataPath build/ios-sim \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          ditto -c -k --sequesterRsrc --keepParent \
+            build/ios-sim/Build/Products/Debug-iphonesimulator/App.app \
+            JaxNova-ios-simulator.zip
+
+      - name: Build device IPA (unsigned)
+        run: |
+          xcodebuild \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -sdk iphoneos \
+            -configuration Release \
+            -archivePath build/ios/App.xcarchive \
+            MARKETING_VERSION=1.0.0 \
+            CURRENT_PROJECT_VERSION=1 \
+            CODE_SIGNING_ALLOWED=NO \
+            archive
+          mkdir -p Payload
+          cp -r build/ios/App.xcarchive/Products/Applications/App.app Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload JaxNova-ios.ipa
+
+      - name: Upload iOS builds
+        uses: actions/upload-artifact@v6
+        with:
+          name: ios
+          path: |
+            ios-app/JaxNova-ios.ipa
+            ios-app/JaxNova-ios-simulator.zip
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/ios-v') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download iOS builds
+        uses: actions/download-artifact@v7
+        with:
+          name: ios
+          path: artifacts/ios
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          draft: false
+          prerelease: true
+          files: |
+            artifacts/ios/JaxNova-ios.ipa
+            artifacts/ios/JaxNova-ios-simulator.zip
