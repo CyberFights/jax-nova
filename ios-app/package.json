@@ -1,0 +1,20 @@
+{
+  "name": "jax-nova-ios",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Jax Nova iOS app — the CyberFights/jax-nova holographic voice assistant packaged with Capacitor for iPhone and iPad. Bundled UI; chat/brain need the Node server (see README).",
+  "scripts": {
+    "cap:add:ios": "cap add ios",
+    "cap:copy": "cap copy ios",
+    "cap:open:ios": "cap open ios",
+    "cap:sync": "cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.4.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.4.3",
+    "@capacitor/ios": "^7.4.3",
+    "typescript": "^5.9.3"
+  }
+}

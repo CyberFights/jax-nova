@@ -1,0 +1,14 @@
+{
+	"appId": "com.cyberfights.jaxnova",
+	"appName": "Jax Nova",
+	"webDir": "www",
+	"backgroundColor": "#050a12",
+	"server": {
+		"url": "https://jax-nova-production.up.railway.app/",
+		"cleartext": false
+	},
+	"ios": {
+		"contentInset": "automatic"
+	},
+	"packageClassList": []
+}
