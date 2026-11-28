@@ -240,6 +240,8 @@ spend Mistral tokens and write to the memory store.
 | `set_timer` | “set a timer for 5 minutes” |
 | `remember` | “remember to call Sam” / “what are my notes” |
 | `calculate` | “what’s 18% of 240” |
+| `translate_text` | “translate hello world to Spanish” / “how do you say thank you in Japanese” |
+| `define_word` | “define serendipity” / “what does serendipity mean” |
 | `set_theme` | “switch to stealth theme”, “reactor hex” |
 | `system_status` | “system status” / “diagnostics” |
 

@@ -141,6 +141,76 @@ function calculate(expression) {
   return Math.round(value * 1e12) / 1e12;
 }
 
+/* ------------------------------------------------------- translate + define */
+
+/*
+ * Keyless: MyMemory for translation and the Free Dictionary API for
+ * definitions. Both are unauthenticated, rate-limited free tiers, so a
+ * failure degrades to a spoken apology + warn card, never a throw —
+ * the same pattern the other network skills use.
+ */
+const LANGUAGE_CODES = {
+  english: 'en', spanish: 'es', french: 'fr', german: 'de', italian: 'it',
+  portuguese: 'pt', dutch: 'nl', russian: 'ru', ukrainian: 'uk', polish: 'pl',
+  swedish: 'sv', norwegian: 'no', danish: 'da', finnish: 'fi', czech: 'cs',
+  slovak: 'sk', hungarian: 'hu', romanian: 'ro', greek: 'el', turkish: 'tr',
+  arabic: 'ar', hebrew: 'he', hindi: 'hi', bengali: 'bn', tamil: 'ta',
+  telugu: 'te', thai: 'th', vietnamese: 'vi', indonesian: 'id', malay: 'ms',
+  japanese: 'ja', korean: 'ko', chinese: 'zh-CN', mandarin: 'zh-CN',
+  cantonese: 'zh-TW', filipino: 'tl', swahili: 'sw',
+};
+const LANGUAGE_NAMES = {};
+for (const [name, code] of Object.entries(LANGUAGE_CODES)) {
+  if (!LANGUAGE_NAMES[code]) LANGUAGE_NAMES[code] = name;
+}
+function languageCode(input, fallback = 'en') {
+  if (!input) return fallback;
+  const v = String(input).trim().toLowerCase();
+  if (LANGUAGE_CODES[v]) return LANGUAGE_CODES[v];
+  if (/^[a-z]{2}(-[a-z]{2})?$/.test(v)) return v;
+  return fallback;
+}
+function languageName(code) {
+  return LANGUAGE_NAMES[code] || code;
+}
+function cleanQuotes(s) {
+  return String(s || '').trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
+}
+
+/*
+ * MyMemory's anonymous quota is shared per IP and small (about 1,000
+ * words/day; 10,000/day with an email in `de=`), so a 429 / quota warning
+ * is expected on shared hosts. The Google gtx endpoint below is the
+ * fallback — unauthenticated, same shape every time. Verified live
+ * 2026-11-28: MyMemory returned 429 with a quota warning from this
+ * sandbox IP while gtx returned [["Hola Mundo", ...]] for the same text.
+ */
+async function translateWithMyMemory(clean, from, to) {
+  const de = config.translate?.email ? `&de=${encodeURIComponent(config.translate.email)}` : '';
+  const data = await getJSON(
+    `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=${from}|${to}${de}`,
+    { ms: 8000 },
+  );
+  const translation = String(data?.responseData?.translatedText || '').replace(/\s+/g, ' ').trim();
+  if (!translation || /MYMEMORY WARNING/i.test(translation) || data?.quotaFinished) {
+    throw new Error(data?.quotaFinished ? 'MyMemory daily quota finished' : 'MyMemory returned no translation');
+  }
+  return translation;
+}
+
+async function translateWithGoogle(clean, from, to, autoDetect) {
+  const sl = autoDetect ? 'auto' : from;
+  const data = await getJSON(
+    `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${to}&dt=t&q=${encodeURIComponent(clean)}`,
+    { ms: 8000 },
+  );
+  const translation = (Array.isArray(data?.[0])
+    ? data[0].map((s) => s?.[0]).filter(Boolean).join(' ')
+    : '').replace(/\s+/g, ' ').trim();
+  if (!translation) throw new Error('Google Translate returned no translation');
+  return translation;
+}
+
 /* ------------------------------------------------------------------ skills */
 
 export const skills = [
@@ -536,6 +606,117 @@ export const skills = [
   },
 
   {
+    name: 'translate_text',
+    description:
+      'Translate text into another language. Use when the user asks how to say something in another language, or to translate a word or phrase. Omit the source language when the text is English.',
+    schema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: 'The word or phrase to translate' },
+        target: { type: 'string', description: 'Target language name or code, e.g. "Spanish" or "es"', default: 'es' },
+        source: { type: 'string', description: 'Source language name or code, e.g. "French" or "fr"; omit when the text is English' },
+      },
+      required: ['text'],
+    },
+    async run({ text, target = 'es', source }) {
+      const clean = cleanQuotes(text);
+      if (!clean) return { say: 'Tell me what to translate.' };
+      const from = languageCode(source, 'en');
+      const to = languageCode(target, 'es');
+      let translation = '';
+      let provider = 'mymemory';
+      try {
+        translation = await translateWithMyMemory(clean, from, to);
+      } catch {
+        // Shared-IP quota / timeout on MyMemory — fall back to gtx.
+        // The source was only assumed English when the caller omitted it,
+        // so let the fallback auto-detect in that case.
+        try {
+          translation = await translateWithGoogle(clean, from, to, !source);
+          provider = 'google-gtx';
+        } catch (err) {
+          return {
+            say: `I couldn't translate that just now.`,
+            actions: [{ type: 'card', title: 'Translation unavailable', body: err.message.slice(0, 120), tone: 'warn' }],
+          };
+        }
+      }
+      return {
+        say: translation,
+        actions: [{
+          type: 'card',
+          title: translation,
+          subtitle: `${languageName(from)} → ${languageName(to)} · ${clean}`,
+          body: translation,
+          tone: 'info',
+        }],
+        data: { text: clean, translation, source: from, target: to, provider },
+      };
+    },
+  },
+
+  {
+    name: 'define_word',
+    description:
+      'Look up the dictionary definition of a single English word: meaning, part of speech, pronunciation and synonyms. Use when the user asks what a word means or to define a word.',
+    schema: {
+      type: 'object',
+      properties: {
+        word: { type: 'string', description: 'A single word to define' },
+        language: { type: 'string', description: 'Dictionary language name or code, e.g. "English" or "en"', default: 'en' },
+      },
+      required: ['word'],
+    },
+    async run({ word, language = 'en' }) {
+      const clean = cleanQuotes(word).toLowerCase();
+      if (!clean) return { say: 'Tell me which word to define.' };
+      if (/\s/.test(clean)) {
+        return { say: `I can only define one word at a time — try just the word itself.` };
+      }
+      // The Free Dictionary API only publishes a handful of languages.
+      const supported = new Set(['en', 'es', 'fr', 'hi', 'ja', 'ru', 'de', 'it', 'ko', 'pt-BR', 'ar', 'tr']);
+      const lang = supported.has(languageCode(language, 'en')) ? languageCode(language, 'en') : 'en';
+      let entries;
+      try {
+        entries = await getJSON(`https://api.dictionaryapi.dev/api/v2/entries/${lang}/${encodeURIComponent(clean)}`);
+      } catch {
+        return {
+          say: `No dictionary entry for ${clean}.`,
+          actions: [{ type: 'card', title: clean, subtitle: 'No dictionary entry', body: `The dictionary has no entry for "${clean}".`, tone: 'warn' }],
+        };
+      }
+      const first = Array.isArray(entries) ? entries[0] : null;
+      const definitions = (first?.meanings || []).flatMap((m) =>
+        (m.definitions || []).map((d) => ({ partOfSpeech: m.partOfSpeech, ...d })),
+      ).slice(0, 3);
+      if (!first || !definitions.length) {
+        return {
+          say: `No dictionary entry for ${clean}.`,
+          actions: [{ type: 'card', title: clean, subtitle: 'No dictionary entry', body: `The dictionary has no entry for "${clean}".`, tone: 'warn' }],
+        };
+      }
+      const phonetic = first.phonetic || first.phonetics?.find((p) => p.text)?.text || '';
+      const synonyms = [...new Set(definitions.flatMap((d) => d.synonyms || []))].slice(0, 6);
+      const [head, ...rest] = definitions;
+      return {
+        say: `${clean} — ${head.definition}`,
+        actions: [{
+          type: 'card',
+          title: phonetic ? `${clean} ${phonetic}` : clean,
+          subtitle: head.partOfSpeech || 'Definition',
+          body: head.definition,
+          items: rest.map((d) => `${d.partOfSpeech ? `${d.partOfSpeech}: ` : ''}${d.definition}`),
+          tone: 'info',
+        }],
+        data: {
+          word: clean, phonetic, definitions,
+          synonyms, sourceUrls: first.sourceUrls || [], provider: 'dictionaryapi',
+        },
+      };
+    },
+  },
+
+  {
     name: 'set_theme',
     description: 'Change the HUD colour theme or visual style (reactor look, density, effects).',
     schema: {
@@ -634,4 +815,4 @@ export async function runSkill(name, args, ctx) {
   return { skill: name, args, ...(await skill.run(args || {}, ctx)) };
 }
 
-export { calculate };
+export { calculate, languageCode };

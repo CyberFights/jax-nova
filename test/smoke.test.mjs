@@ -18,7 +18,7 @@ import path from 'node:path';
 
 import { route } from '../server/router.js';
 import { fastIntent } from '../server/intents.js';
-import { calculate } from '../server/skills.js';
+import { calculate, languageCode } from '../server/skills.js';
 import { sanitizeForSpeech } from '../server/brain.js';
 import { splitSentences, parseRss, slugify, clamp } from '../server/util.js';
 import { proceduralSvg } from '../server/media.js';
@@ -105,6 +105,23 @@ test('high-confidence intents map to the right skills', () => {
   assert.equal(fastIntent('generate a video of a reactor').skill, 'generate_video');
   assert.equal(fastIntent('search for the latest launch').skill, 'web_search');
   assert.equal(fastIntent('who is Ada Lovelace').skill, 'wikipedia');
+  assert.equal(fastIntent('translate hello world to Spanish').skill, 'translate_text');
+  assert.equal(fastIntent('translate hello world to Spanish').args.target, 'Spanish');
+  assert.equal(fastIntent('translate bonjour from French to Spanish').args.source, 'French');
+  assert.equal(fastIntent('translate from French to Spanish: bonjour').args.text, 'bonjour');
+  assert.equal(fastIntent('how do you say thank you in Japanese').skill, 'translate_text');
+  assert.equal(fastIntent('how do you say thank you in Japanese').args.target, 'Japanese');
+  assert.equal(fastIntent('define serendipity').skill, 'define_word');
+  assert.equal(fastIntent('define serendipity').args.word, 'serendipity');
+  assert.equal(fastIntent('what does serendipity mean').skill, 'define_word');
+  assert.equal(fastIntent('meaning of serendipity').skill, 'define_word');
+});
+
+test('language codes resolve names and codes', () => {
+  assert.equal(languageCode('Spanish'), 'es');
+  assert.equal(languageCode('es'), 'es');
+  assert.equal(languageCode('Japanese'), 'ja');
+  assert.equal(languageCode('Klingon', 'es'), 'es');
 });
 
 test('intents do not hijack conversation', () => {

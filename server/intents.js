@@ -129,6 +129,40 @@ export function fastIntent(text, ctx = {}) {
     }
   }
 
+  /* ------------------------------------------- translate / define */
+  // Single-word definitions only — a phrase falls through to the brain
+  // instead of getting the skill's one-word guard as its answer.
+  const defineMatch =
+    raw.match(/^(?:please\s+)?(?:can you\s+|could you\s+)?define\s+(?:the\s+word\s+)?["'“”]?([a-zA-Z][a-zA-Z'-]*)["'“”]?\s*(?:please)?$/i) ||
+    raw.match(/\bwhat does\s+["'“”]?([a-zA-Z][a-zA-Z'-]*)["'“”]?\s+mean\b/i) ||
+    raw.match(/\b(?:meaning|definition)\s+of\s+(?:the\s+word\s+)?["'“”]?([a-zA-Z][a-zA-Z'-]*)["'“”]?\s*[.?!]?\s*$/i);
+  if (defineMatch && !/^(this|that|it|you|i|we|they)$/i.test(defineMatch[1])) {
+    return { skill: 'define_word', args: { word: defineMatch[1].toLowerCase() } };
+  }
+
+  const translateFromTo = raw.match(/\btranslate\s+from\s+([a-zA-Z]+)\s+to\s+([a-zA-Z]+)\s*[:—-]?\s*(.+)$/i);
+  if (translateFromTo) {
+    return { skill: 'translate_text', args: { text: translateFromTo[3].trim(), source: translateFromTo[1], target: translateFromTo[2] } };
+  }
+  const translateTextFromTo = raw.match(/\btranslate\s+(.+?)\s+from\s+([a-zA-Z]+)\s+to\s+([a-zA-Z]+)(?:\s+please)?\s*[.?!]?\s*$/i);
+  if (translateTextFromTo) {
+    return { skill: 'translate_text', args: { text: translateTextFromTo[1].trim(), source: translateTextFromTo[2], target: translateTextFromTo[3] } };
+  }
+  const translateTo = raw.match(/\btranslate\s+(.+?)\s+(?:to|into)\s+([a-zA-Z]+)(?:\s+please)?\s*[.?!]?\s*$/i);
+  if (translateTo) {
+    return { skill: 'translate_text', args: { text: translateTo[1].trim(), target: translateTo[2] } };
+  }
+  const sayIn =
+    raw.match(/\bhow\s+(?:do you|to)\s+say\s+(.+?)\s+in\s+([a-zA-Z]+)(?:\s+please)?\s*\??\s*$/i) ||
+    raw.match(/\bsay\s+(.+?)\s+in\s+([a-zA-Z]+)(?:\s+please)?\s*\??\s*$/i);
+  if (sayIn) {
+    return { skill: 'translate_text', args: { text: sayIn[1].trim(), target: sayIn[2] } };
+  }
+  const translateBare = raw.match(/^(?:please\s+)?(?:can you\s+|could you\s+)?translate\s+(.+)$/i);
+  if (translateBare) {
+    return { skill: 'translate_text', args: { text: translateBare[1].trim() } };
+  }
+
   /* ------------------------------------------------------ search / knowledge */
   const searchMatch = raw.match(/^(?:please\s+)?(?:can you\s+|could you\s+)?(?:search|look up|look for|google|find out|find me|tell me about|what do you know about)\s+(?:for\s+|about\s+|on\s+)?(.+)$/i);
   if (searchMatch) {

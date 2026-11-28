@@ -118,6 +118,13 @@ export const config = {
     videoGen: bool('JAX_VIDEO_GEN', true),
     webSearch: bool('JAX_WEB_SEARCH', true),
   },
+
+  // Optional: raises the MyMemory translation quota from ~1,000 to
+  // ~10,000 words/day per IP. Leave blank and the Google fallback
+  // in skills.js still covers a quota/429 failure.
+  translate: {
+    email: env('JAX_MYMEMORY_EMAIL', ''),
+  },
 };
 
 /** Minimal, safe payload for a locked deployment. */

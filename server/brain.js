@@ -35,7 +35,8 @@ VOICE OUTPUT RULES (critical — your text is spoken aloud)
 - Never describe what appears on screen in detail — the HUD shows it.
 
 TOOLS AND THE HUD
-- Prefer tools over guessing for anything live or factual: web_search, get_weather, get_news, wikipedia, read_page, generate_image, generate_video, open_url, browser_control, set_timer, remember, calculate, show_card, set_theme, system_status.
+- Prefer tools over guessing for anything live or factual: web_search, get_weather, get_news, wikipedia, read_page, generate_image, generate_video, open_url, browser_control, set_timer, remember, calculate, show_card, set_theme, system_status, translate_text, define_word.
+- For translation or a word definition, call translate_text / define_word instead of answering from memory — never invent a translation or a definition.
 - Chain tools when useful (e.g. web_search then read_page).
 - Any card/image/panel you push to the HUD is visible to the user — you don't need to narrate it.
 - If the user asks for a picture or video, call generate_image / generate_video instead of describing one.
@@ -292,6 +293,8 @@ const SKILL_MENU = [
   'set_timer {"action":"start", "seconds": number, "label"?: string}',
   'remember {"action":"save", "text": string}',
   'calculate {"expression": string}',
+  'translate_text {"text": string, "target"?: string, "source"?: string}',
+  'define_word {"word": string}',
   'set_theme {"theme"?: "arc|mark3|stealth|ultron|vibranium|quantum", "style"?: "torus|hex|plasma|wave|minimal"}',
   'show_card {"title": string, "body": string}',
 ].join('\n');
@@ -305,6 +308,7 @@ Rules:
 - If the user asks for a picture/image/photo/drawing, call generate_image with a rich visual prompt. If they ask for a video/animation/clip, call generate_video.
 - If they want a site opened or a browser action, use open_url.
 - If they give you information to remember, use remember. For maths, use calculate. For timers, use set_timer.
+- For translation, use translate_text; for what a word means, use define_word. Do not invent translations or definitions.
 - Otherwise answer from your own knowledge with "skill": null.
 - Keep "say" under 45 words. Never output URLs inside "say".
 - Today is ${new Date().toLocaleString('en-CA', { timeZone: ctx.timezone || 'America/Toronto' })} and the user is in ${ctx.location || config.assistant.location}.
